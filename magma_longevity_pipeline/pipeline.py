@@ -145,5 +145,48 @@ def _(RAW_DIR, os, pd):
     return
 
 
+@app.cell
+def _(RAW_DIR, os, pd):
+    import re
+    import gzip
+
+    bim_df = pd.read_csv(os.path.join(RAW_DIR, "dgrp2.bim"), sep="\t", header=None, usecols=[0, 1])
+    bim_df.columns = ["code", "snp_id"]
+    bim_df["arm"] = bim_df["snp_id"].str.extract(r"^([^_]+)_")
+    arm_map = {str(row["arm"]): str(row["code"]) for _, row in bim_df.drop_duplicates(subset=['arm']).iterrows()}
+
+    gtf_path = os.path.join(RAW_DIR, "Drosophila_melanogaster.BDGP5.76.gtf.gz")
+    loc_out_path = os.path.join("data", "gene_annotation", "BDGP5.gene.loc")
+
+    gene_count = 0
+    with gzip.open(gtf_path, "rt") as f_gtf, open(loc_out_path, "w") as f_loc:
+        for g_line in f_gtf:
+            if g_line.startswith("#"):
+                continue
+        
+            g_fields = g_line.rstrip("\n").split("\t")
+        
+            if len(g_fields) < 9 or g_fields[2] != "gene":
+                continue
+            
+            g_chrom = g_fields[0]
+        
+            if g_chrom not in arm_map:
+                continue
+            
+            g_start = g_fields[3]
+            g_end = g_fields[4]
+        
+            g_match = re.search(r'gene_id "([^"]+)"', g_fields[8])
+            if g_match:
+                g_id = g_match.group(1)
+                g_chrom_code = arm_map[g_chrom]
+                f_loc.write(f"{g_id}\t{g_chrom_code}\t{g_start}\t{g_end}\n")
+                gene_count += 1
+
+    print(f"Created {loc_out_path} with {gene_count} genes.")
+    return
+
+
 if __name__ == "__main__":
     app.run()
