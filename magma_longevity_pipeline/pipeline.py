@@ -30,7 +30,7 @@ def _():
         os.makedirs(directory, exist_ok=True)
 
     print("Directory structure created successfully.")
-    return os, shutil, subprocess, tarfile, urllib
+    return os, pd, shutil, subprocess, tarfile, urllib
 
 
 @app.cell
@@ -99,13 +99,49 @@ def _(RAW_DIR, os):
 
     for p_file, p_url in pheno_files.items():
         p_path = os.path.join(RAW_DIR, p_file)
-    
+
         if os.path.exists(p_path):
             print(f"{p_file} found in data/raw/.")
         else:
             print(f"Action Required: Please download {p_file}")
             print(f"  1. Go to: {p_url}")
             print(f"  2. Save the downloaded mean data as '{p_file}' in the 'data/raw/' folder.\n")
+    return
+
+
+@app.cell
+def _(RAW_DIR, os, pd):
+    fam_path = os.path.join(RAW_DIR, "dgrp2.fam")
+    raw_pheno_path = os.path.join(RAW_DIR, "S18_mn_Lifespan_summary_mean.tsv")
+    raw_wol_path = os.path.join(RAW_DIR, "S18_WolbachiaStatus_summary_mean.tsv")
+
+    out_pheno_path = os.path.join("data", "phenotype", "lifespan_processed.tsv")
+    out_wol_path = os.path.join("data", "covariates", "wolbachia_processed.tsv")
+    fam_df = pd.read_csv(fam_path, sep=r"\s+", header=None)
+    valid_lines = set(fam_df[1].astype(str))
+    pheno_df = pd.read_csv(raw_pheno_path, sep="\t")
+    pheno_df["line_id"] = pheno_df["DGRP"].apply(lambda x: f"line_{int(x.replace('DGRP_', ''))}")
+
+    pheno_out = pd.DataFrame({
+        "FID": pheno_df["line_id"],
+        "IID": pheno_df["line_id"],
+        "Phenotype": pheno_df["value"]
+    })
+    pheno_out = pheno_out[pheno_out["IID"].isin(valid_lines)]
+    pheno_out.to_csv(out_pheno_path, sep="\t", index=False, header=False)
+    wol_df = pd.read_csv(raw_wol_path, sep="\t")
+    wol_df["line_id"] = wol_df["DGRP"].apply(lambda x: f"line_{int(x.replace('DGRP_', ''))}")
+
+    wol_out = pd.DataFrame({
+        "FID": wol_df["line_id"],
+        "IID": wol_df["line_id"],
+        "Wolbachia": wol_df["value"]
+    })
+    wol_out = wol_out[wol_out["IID"].isin(valid_lines)]
+    wol_out.to_csv(out_wol_path, sep="\t", index=False, header=False)
+
+    print(f"Formatted phenotype: {len(pheno_out)} lines.")
+    print(f"Formatted Wolbachia: {len(wol_out)} lines.")
     return
 
 
