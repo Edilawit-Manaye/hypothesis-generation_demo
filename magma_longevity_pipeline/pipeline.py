@@ -71,7 +71,7 @@ def _(RAW_DIR, os, subprocess, tarfile):
         print("Genotype data not found. Downloading from Zenodo using curl...")
         try:
             subprocess.run(["curl", "-L", "-o", geno_tar, geno_url], check=True)
-        
+
             print("Download complete. Extracting directly to data/raw/...")
             with tarfile.open(geno_tar, "r:gz") as tar:
                 for member in tar.getmembers():
@@ -79,7 +79,7 @@ def _(RAW_DIR, os, subprocess, tarfile):
                         member.name = member.name.replace("input/", "")
                     if member.name:
                         tar.extract(member, path=RAW_DIR)
-        
+
             os.remove(geno_tar)
             print("Genotype data extracted successfully.")
         except Exception as e:
@@ -87,6 +87,25 @@ def _(RAW_DIR, os, subprocess, tarfile):
             print("Please download dgrp2.tar.gz manually from https://zenodo.org/records/5582846 and extract it into the data/raw/ folder.")
     else:
         print("Genotype data (dgrp2.bed, .bim, .fam) already exists. Skipping download.")
+    return
+
+
+@app.cell
+def _(RAW_DIR, os):
+    pheno_files = {
+        "S18_mn_Lifespan_summary_mean.tsv": "https://dgrpool.epfl.ch/phenotypes/1537",
+        "S18_WolbachiaStatus_summary_mean.tsv": "https://dgrpool.epfl.ch/phenotypes/1536"
+    }
+
+    for p_file, p_url in pheno_files.items():
+        p_path = os.path.join(RAW_DIR, p_file)
+    
+        if os.path.exists(p_path):
+            print(f"{p_file} found in data/raw/.")
+        else:
+            print(f"Action Required: Please download {p_file}")
+            print(f"  1. Go to: {p_url}")
+            print(f"  2. Save the downloaded mean data as '{p_file}' in the 'data/raw/' folder.\n")
     return
 
 
