@@ -202,19 +202,19 @@ def _(RAW_DIR, gzip, os):
             gaf_fields = gaf_line.rstrip("\n").split("\t")
             if len(gaf_fields) < 9:
                 continue
-        
+
             fbgn_gaf = gaf_fields[1]
             go_term = gaf_fields[4]
             evidence_gaf = gaf_fields[6]
             aspect_gaf = gaf_fields[8]
-        
+
             if not fbgn_gaf.startswith("FBgn"):
                 continue
             if aspect_gaf != "P":
                 continue
             if evidence_gaf in {"IEA", "ND"}:
                 continue
-            
+
             go_dict[go_term].add(fbgn_gaf)
 
     with open(os.path.join(gs_out_dir, "GO_drosophila.gs"), "w") as out_go:
@@ -230,17 +230,17 @@ def _(RAW_DIR, gzip, os):
             ipr_fields = ipr_line.rstrip("\n").split("\t")
             if len(ipr_fields) < 3:
                 continue
-            
+
             fbgn_ipr = ipr_fields[0]
             if not fbgn_ipr.startswith("FBgn"):
                 continue
-            
+
             ipr_raw = ipr_fields[2]
             ipr_domain = ipr_raw.split("|")[0].strip()
-        
+
             if not ipr_domain.startswith("IPR"):
                 continue
-            
+
             ipr_dict[ipr_domain].add(fbgn_ipr)
 
     with open(os.path.join(gs_out_dir, "InterPro_drosophila.gs"), "w") as out_ipr:
@@ -249,6 +249,25 @@ def _(RAW_DIR, gzip, os):
 
     print(f"Created {len(go_dict)} GO gene sets.")
     print(f"Created {len(ipr_dict)} InterPro gene sets.")
+    return
+
+
+@app.cell
+def _(os):
+    gene_sets_dir = os.path.join("data", "gene_sets")
+    tor_in_path = os.path.join("config", "tor_genes.txt")
+    tor_out_path = os.path.join(gene_sets_dir, "TOR_pathway.gs")
+
+    if os.path.exists(tor_in_path):
+        with open(tor_in_path, "r") as f_in, open(tor_out_path, "w") as f_out:
+            tor_genes = [line.strip() for line in f_in if line.strip()]
+            if tor_genes:
+                f_out.write("TOR_pathway\t" + "\t".join(tor_genes) + "\n")
+                print(f"Created TOR pathway gene set with {len(tor_genes)} genes.")
+            else:
+                print("Error: tor_genes.txt is empty.")
+    else:
+        print(f"Error: {tor_in_path} not found. Please create it.")
     return
 
 
