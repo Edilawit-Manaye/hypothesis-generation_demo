@@ -271,5 +271,29 @@ def _(os):
     return
 
 
+@app.cell
+def _(os):
+    eig_dir = "eigenstrat"
+    os.makedirs(eig_dir, exist_ok=True)
+
+    convertf_path = os.path.join(eig_dir, "convertf")
+    smartpca_path = os.path.join(eig_dir, "smartpca")
+
+    if os.path.exists(convertf_path) and os.path.exists(smartpca_path):
+        print("EIGENSTRAT executables (convertf, smartpca) found. Ready to run PCA.")
+    else:
+        print("EIGENSTRAT executables not found in the 'eigenstrat/' folder.")
+        print("Please download the EIGENSOFT source code from:")
+        print("https://storage.googleapis.com/broad-alkesgroup-public/EIGENSOFT/EIG-6.1.4.tar.gz")
+        print("Compile it using Ubuntu (WSL) by following the official instructions.")
+        print("Then, copy 'convertf' and 'smartpca' into the 'eigenstrat/' folder of this project.")
+    return
+
+
+@app.cell
+def _():
+    return
+
+
 if __name__ == "__main__":
     app.run()
