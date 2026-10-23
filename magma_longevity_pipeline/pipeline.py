@@ -163,20 +163,20 @@ def _(RAW_DIR, os, pd):
         for g_line in f_gtf:
             if g_line.startswith("#"):
                 continue
-        
+
             g_fields = g_line.rstrip("\n").split("\t")
-        
+
             if len(g_fields) < 9 or g_fields[2] != "gene":
                 continue
-            
+
             g_chrom = g_fields[0]
-        
+
             if g_chrom not in arm_map:
                 continue
-            
+
             g_start = g_fields[3]
             g_end = g_fields[4]
-        
+
             g_match = re.search(r'gene_id "([^"]+)"', g_fields[8])
             if g_match:
                 g_id = g_match.group(1)
@@ -185,6 +185,70 @@ def _(RAW_DIR, os, pd):
                 gene_count += 1
 
     print(f"Created {loc_out_path} with {gene_count} genes.")
+    return (gzip,)
+
+
+@app.cell
+def _(RAW_DIR, gzip, os):
+    from collections import defaultdict
+
+    gs_out_dir = os.path.join("data", "gene_sets")
+
+    go_dict = defaultdict(set)
+    with gzip.open(os.path.join(RAW_DIR, "DROME-mod.gaf.gz"), "rt") as f_gaf:
+        for gaf_line in f_gaf:
+            if gaf_line.startswith("!"):
+                continue
+            gaf_fields = gaf_line.rstrip("\n").split("\t")
+            if len(gaf_fields) < 9:
+                continue
+        
+            fbgn_gaf = gaf_fields[1]
+            go_term = gaf_fields[4]
+            evidence_gaf = gaf_fields[6]
+            aspect_gaf = gaf_fields[8]
+        
+            if not fbgn_gaf.startswith("FBgn"):
+                continue
+            if aspect_gaf != "P":
+                continue
+            if evidence_gaf in {"IEA", "ND"}:
+                continue
+            
+            go_dict[go_term].add(fbgn_gaf)
+
+    with open(os.path.join(gs_out_dir, "GO_drosophila.gs"), "w") as out_go:
+        for go_term, go_genes in sorted(go_dict.items()):
+            out_go.write(go_term + "\t" + "\t".join(sorted(go_genes)) + "\n")
+
+
+    ipr_dict = defaultdict(set)
+    with gzip.open(os.path.join(RAW_DIR, "interpro_signatures_fb_2026_03.tsv.gz"), "rt") as f_ipr:
+        for ipr_line in f_ipr:
+            if ipr_line.startswith("#"):
+                continue
+            ipr_fields = ipr_line.rstrip("\n").split("\t")
+            if len(ipr_fields) < 3:
+                continue
+            
+            fbgn_ipr = ipr_fields[0]
+            if not fbgn_ipr.startswith("FBgn"):
+                continue
+            
+            ipr_raw = ipr_fields[2]
+            ipr_domain = ipr_raw.split("|")[0].strip()
+        
+            if not ipr_domain.startswith("IPR"):
+                continue
+            
+            ipr_dict[ipr_domain].add(fbgn_ipr)
+
+    with open(os.path.join(gs_out_dir, "InterPro_drosophila.gs"), "w") as out_ipr:
+        for ipr_domain, ipr_genes in sorted(ipr_dict.items()):
+            out_ipr.write(ipr_domain + "\t" + "\t".join(sorted(ipr_genes)) + "\n")
+
+    print(f"Created {len(go_dict)} GO gene sets.")
+    print(f"Created {len(ipr_dict)} InterPro gene sets.")
     return
 
 
