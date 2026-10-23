@@ -1,16 +1,18 @@
 import marimo
 
-__generated_with = "0.1.0"
+__generated_with = "0.23.8"
 app = marimo.App()
 
+
 @app.cell
-def __():
+def _():
     import os
     import subprocess
     import pandas as pd
     import numpy as np
     import urllib.request
     import tarfile
+    import shutil
     from scipy.stats import hypergeom
 
     directories = [
@@ -23,13 +25,41 @@ def __():
         "output/gene_set_analysis",
         "eigenstrat"
     ]
-    
+
     for directory in directories:
         os.makedirs(directory, exist_ok=True)
-        
+
     print("Directory structure created successfully.")
-    
-    return (hypergeom, np, os, pd, subprocess, tarfile, urllib,)
+    return os, shutil, urllib
+
+
+@app.cell
+def _(os, shutil, urllib):
+    RAW_DIR = "data/raw"
+
+    urls = {
+        "Drosophila_melanogaster.BDGP5.76.gtf.gz": "https://ftp.ensembl.org/pub/release-76/gtf/drosophila_melanogaster/Drosophila_melanogaster.BDGP5.76.gtf.gz",
+        "DROME-mod.gaf.gz": "https://current.geneontology.org/annotations/gaf/DROME-mod.gaf.gz",
+        "interpro_signatures_fb_2026_03.tsv.gz": "https://flybase.org/releases/FB2026_03/precomputed_files/genes/interpro_signatures_fb_2026_03.tsv.gz"
+    }
+
+    for filename, url in urls.items():
+        filepath = os.path.join(RAW_DIR, filename)
+        if os.path.exists(filepath):
+            print(f"{filename} already exists. Skipping download.")
+        else:
+            print(f"Downloading {filename}...")
+            try:
+                req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'})
+                with urllib.request.urlopen(req) as response, open(filepath, 'wb') as out_file:
+                    shutil.copyfileobj(response, out_file)
+                print(f"Successfully downloaded {filename}")
+            except Exception as e:
+                print(f"Failed to download {filename}. Error: {e}")
+
+    print("Annotation file preparation complete.")
+    return
+
 
 if __name__ == "__main__":
     app.run()
