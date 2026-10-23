@@ -30,7 +30,7 @@ def _():
         os.makedirs(directory, exist_ok=True)
 
     print("Directory structure created successfully.")
-    return os, shutil, urllib
+    return os, shutil, subprocess, tarfile, urllib
 
 
 @app.cell
@@ -58,6 +58,35 @@ def _(os, shutil, urllib):
                 print(f"Failed to download {filename}. Error: {e}")
 
     print("Annotation file preparation complete.")
+    return (RAW_DIR,)
+
+
+@app.cell
+def _(RAW_DIR, os, subprocess, tarfile):
+    geno_url = "https://zenodo.org/records/5582846/files/dgrp2.tar.gz"
+    geno_tar = os.path.join(RAW_DIR, "dgrp2.tar.gz")
+    geno_path = os.path.join(RAW_DIR, "dgrp2.bed")
+
+    if not os.path.exists(geno_path):
+        print("Genotype data not found. Downloading from Zenodo using curl...")
+        try:
+            subprocess.run(["curl", "-L", "-o", geno_tar, geno_url], check=True)
+        
+            print("Download complete. Extracting directly to data/raw/...")
+            with tarfile.open(geno_tar, "r:gz") as tar:
+                for member in tar.getmembers():
+                    if member.name.startswith("input/"):
+                        member.name = member.name.replace("input/", "")
+                    if member.name:
+                        tar.extract(member, path=RAW_DIR)
+        
+            os.remove(geno_tar)
+            print("Genotype data extracted successfully.")
+        except Exception as e:
+            print(f"Failed to download/extract genotype data. Error: {e}")
+            print("Please download dgrp2.tar.gz manually from https://zenodo.org/records/5582846 and extract it into the data/raw/ folder.")
+    else:
+        print("Genotype data (dgrp2.bed, .bim, .fam) already exists. Skipping download.")
     return
 
 
