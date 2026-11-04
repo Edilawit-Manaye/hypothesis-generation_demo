@@ -395,3 +395,25 @@ def _(PROJECT_ROOT, RAW_DIR, os, pd):
     return (evec_file,)
 
 
+@app.cell
+def _(PROJECT_ROOT, evec_file, os, pd):
+    covar_out = os.path.join(PROJECT_ROOT,"data", "covariates", "covariates_all.tsv")
+
+    if not os.path.exists(evec_file):
+        print("Action Required: Population PCs (.evec) not found.")
+        print("Please open your Ubuntu terminal, navigate to this folder, and run: bash setup_pca.sh")
+    else:
+        print("Population PCs found. Merging with Wolbachia data...")
+
+        evec_merge_df = pd.read_csv(evec_file, sep=r"\s+", skiprows=1, header=None, usecols=[0, 1, 2, 3, 4])
+        evec_merge_df.columns = ["IID", "PC1", "PC2", "PC3", "PC4"]
+
+        wol_merge_path = os.path.join(PROJECT_ROOT,"data", "covariates", "wolbachia_processed.tsv")
+        wol_merge_df = pd.read_csv(wol_merge_path, sep="\t", header=None, names=["FID", "IID", "Wolbachia"])
+
+        final_covar = pd.merge(wol_merge_df, evec_merge_df, on="IID")
+        final_covar.to_csv(covar_out, sep="\t", index=False, header=False)
+
+        print(f"Successfully created {covar_out} with {len(final_covar)} lines.")
+    return
+
