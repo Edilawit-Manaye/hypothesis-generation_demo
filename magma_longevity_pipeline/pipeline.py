@@ -489,3 +489,56 @@ def _(PROJECT_ROOT, RAW_DIR, os, subprocess):
         else:
             print("Error in ±5kb annotation:\n", result_5kb.stderr)
     return (magma_exe,)
+
+
+@app.cell
+def _(PROJECT_ROOT, magma_exe, os, subprocess):
+    # Define inputs
+    pheno_path_gene = os.path.join(PROJECT_ROOT, "data", "phenotype", "lifespan_processed.tsv")
+    covar_path_gene = os.path.join(PROJECT_ROOT, "data", "covariates", "covariates_all.tsv")
+    bfile_prefix = os.path.join(PROJECT_ROOT, "data", "raw", "dgrp2")
+
+    gene_annot_std = os.path.join(PROJECT_ROOT, "output", "gene_analysis", "step1_std.genes.annot.txt")
+    gene_annot_5kb = os.path.join(PROJECT_ROOT, "output", "gene_analysis", "step1_5kb.genes.annot.txt")
+
+    out_gene_std = os.path.join(PROJECT_ROOT, "output", "gene_analysis", "step2_std")
+    out_gene_5kb = os.path.join(PROJECT_ROOT, "output", "gene_analysis", "step2_5kb")
+
+    # 1. Run Standard Gene Analysis
+    if not os.path.exists(out_gene_std + ".genes.raw"):
+        print("Starting MAGMA Gene Analysis (Standard)...")
+        cmd_gene_std = [
+            magma_exe, "--bfile", bfile_prefix,
+            "--gene-annot", gene_annot_std,
+            "--pheno", f"file={pheno_path_gene}",
+            "--covar", f"file={covar_path_gene}",
+            "--out", out_gene_std
+        ]
+        result_gene_std = subprocess.run(cmd_gene_std, capture_output=True, text=True)
+
+        if result_gene_std.returncode == 0:
+            print("Standard Gene Analysis complete.")
+        else:
+            print("Error in Standard Gene Analysis:\n", result_gene_std.stderr)
+    else:
+        print("Standard Gene Analysis output found. Skipping.")
+
+    # 2. Run ±5kb Gene Analysis
+    if not os.path.exists(out_gene_5kb + ".genes.raw"):
+        print("\nStarting MAGMA Gene Analysis (±5kb)...")
+        cmd_gene_5kb = [
+            magma_exe, "--bfile", bfile_prefix,
+            "--gene-annot", gene_annot_5kb,
+            "--pheno", f"file={pheno_path_gene}",
+            "--covar", f"file={covar_path_gene}",
+            "--out", out_gene_5kb
+        ]
+        result_gene_5kb = subprocess.run(cmd_gene_5kb, capture_output=True, text=True)
+
+        if result_gene_5kb.returncode == 0:
+            print("±5kb Gene Analysis complete.")
+        else:
+            print("Error in ±5kb Gene Analysis:\n", result_gene_5kb.stderr)
+    else:
+        print("\n±5kb Gene Analysis output found. Skipping.")
+    return
