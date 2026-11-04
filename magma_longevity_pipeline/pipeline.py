@@ -542,3 +542,51 @@ def _(PROJECT_ROOT, magma_exe, os, subprocess):
     else:
         print("\n±5kb Gene Analysis output found. Skipping.")
     return
+
+
+@app.cell
+def _(PROJECT_ROOT, magma_exe, os, subprocess):
+    gsa_out_dir = os.path.join(PROJECT_ROOT, "output", "gene_set_analysis")
+    os.makedirs(gsa_out_dir, exist_ok=True)
+
+    raw_std = os.path.join(PROJECT_ROOT, "output", "gene_analysis", "step2_std.genes.raw")
+    raw_5kb = os.path.join(PROJECT_ROOT, "output", "gene_analysis", "step2_5kb.genes.raw")
+
+    gs_go = os.path.join(PROJECT_ROOT, "data", "gene_sets", "GO_drosophila.gs")
+    gs_ipr = os.path.join(PROJECT_ROOT, "data", "gene_sets", "InterPro_drosophila.gs")
+    gs_tor = os.path.join(PROJECT_ROOT, "data", "gene_sets", "TOR_pathway.gs")
+
+    runs = [
+        ("GO_std", raw_std, gs_go),
+        ("InterPro_std", raw_std, gs_ipr),
+        ("TOR_std", raw_std, gs_tor),
+        ("GO_5kb", raw_5kb, gs_go),
+        ("InterPro_5kb", raw_5kb, gs_ipr),
+        ("TOR_5kb", raw_5kb, gs_tor)
+    ]
+
+    for run_name, r_file, gs_file in runs:
+        out_prefix = os.path.join(gsa_out_dir, run_name)
+        expected_out = out_prefix + ".gsa.out.txt"
+
+        if os.path.exists(expected_out):
+            print(f"{run_name} output found. Skipping.")
+            continue
+
+        print(f"Running Gene-Set Analysis: {run_name}...")
+        cmd_gsa = [
+            magma_exe,
+            "--gene-results", r_file,
+            "--set-annot", gs_file,
+            "--out", out_prefix
+        ]
+
+        result_gsa = subprocess.run(cmd_gsa, capture_output=True, text=True)
+
+        if result_gsa.returncode == 0:
+            print(f"{run_name} complete.")
+        else:
+            print(f"Error in {run_name}:\n", result_gsa.stderr)
+
+    print("\nAll Gene-Set Analyses are complete!")
+    return
