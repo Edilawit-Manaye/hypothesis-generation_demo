@@ -219,3 +219,179 @@ def _(PROJECT_ROOT, RAW_DIR, os, pd):
         print(f"Formatted phenotype: {len(pheno_out)} lines.")
         print(f"Formatted Wolbachia: {len(wol_out)} lines.")
     return
+
+
+@app.cell
+def _(PROJECT_ROOT, RAW_DIR, gzip, os, pd, re):
+
+
+    bim_df = pd.read_csv(os.path.join(RAW_DIR, "dgrp2.bim"), sep="\t", header=None, usecols=[0, 1])
+    bim_df.columns = ["code", "snp_id"]
+    bim_df["arm"] = bim_df["snp_id"].str.extract(r"^([^_]+)_")
+    arm_map = {str(row["arm"]): str(row["code"]) for _, row in bim_df.drop_duplicates(subset=['arm']).iterrows()}
+
+    gtf_path = os.path.join(RAW_DIR, "Drosophila_melanogaster.BDGP5.76.gtf.gz")
+    loc_out_path = os.path.join(PROJECT_ROOT,"data", "gene_annotation", "BDGP5.gene.loc")
+
+    gene_count = 0
+    with gzip.open(gtf_path, "rt") as f_gtf, open(loc_out_path, "w") as f_loc:
+        for g_line in f_gtf:
+            if g_line.startswith("#"):
+                continue
+
+            g_fields = g_line.rstrip("\n").split("\t")
+
+            if len(g_fields) < 9 or g_fields[2] != "gene":
+                continue
+
+            g_chrom = g_fields[0]
+
+            if g_chrom not in arm_map:
+                continue
+
+            g_start = g_fields[3]
+            g_end = g_fields[4]
+
+            g_match = re.search(r'gene_id "([^"]+)"', g_fields[8])
+            if g_match:
+                g_id = g_match.group(1)
+                g_chrom_code = arm_map[g_chrom]
+                f_loc.write(f"{g_id}\t{g_chrom_code}\t{g_start}\t{g_end}\n")
+                gene_count += 1
+
+    print(f"Created {loc_out_path} with {gene_count} genes.")
+    return
+
+
+@app.cell
+def _(PROJECT_ROOT, RAW_DIR, gzip, os):
+    from collections import defaultdict
+
+    gs_out_dir = os.path.join(PROJECT_ROOT,"data", "gene_sets")
+
+    go_dict = defaultdict(set)
+    with gzip.open(os.path.join(RAW_DIR, "DROME-mod.gaf.gz"), "rt") as f_gaf:
+        for gaf_line in f_gaf:
+            if gaf_line.startswith("!"):
+                continue
+            gaf_fields = gaf_line.rstrip("\n").split("\t")
+            if len(gaf_fields) < 9:
+                continue
+
+            fbgn_gaf = gaf_fields[1]
+            go_term = gaf_fields[4]
+            evidence_gaf = gaf_fields[6]
+            aspect_gaf = gaf_fields[8]
+
+            if not fbgn_gaf.startswith("FBgn"):
+                continue
+            if aspect_gaf != "P":
+                continue
+            if evidence_gaf in {"IEA", "ND"}:
+                continue
+
+            go_dict[go_term].add(fbgn_gaf)
+
+    with open(os.path.join(gs_out_dir, "GO_drosophila.gs"), "w") as out_go:
+        for go_term, go_genes in sorted(go_dict.items()):
+            out_go.write(go_term + "\t" + "\t".join(sorted(go_genes)) + "\n")
+
+
+    ipr_dict = defaultdict(set)
+    with gzip.open(os.path.join(RAW_DIR, "interpro_signatures_fb_2026_03.tsv.gz"), "rt") as f_ipr:
+        for ipr_line in f_ipr:
+            if ipr_line.startswith("#"):
+                continue
+            ipr_fields = ipr_line.rstrip("\n").split("\t")
+            if len(ipr_fields) < 3:
+                continue
+
+            fbgn_ipr = ipr_fields[0]
+            if not fbgn_ipr.startswith("FBgn"):
+                continue
+
+            ipr_raw = ipr_fields[2]
+            ipr_domain = ipr_raw.split("|")[0].strip()
+
+            if not ipr_domain.startswith("IPR"):
+                continue
+
+            ipr_dict[ipr_domain].add(fbgn_ipr)
+
+    with open(os.path.join(gs_out_dir, "InterPro_drosophila.gs"), "w") as out_ipr:
+        for ipr_domain, ipr_genes in sorted(ipr_dict.items()):
+            out_ipr.write(ipr_domain + "\t" + "\t".join(sorted(ipr_genes)) + "\n")
+
+    print(f"Created {len(go_dict)} GO gene sets.")
+    print(f"Created {len(ipr_dict)} InterPro gene sets.")
+    return
+
+
+@app.cell
+def _(PROJECT_ROOT, os):
+    gene_sets_dir = os.path.join(PROJECT_ROOT,"data", "gene_sets")
+    tor_in_path = os.path.join(PROJECT_ROOT,"config", "tor_genes.txt")
+    tor_out_path = os.path.join(gene_sets_dir, "TOR_pathway.gs")
+
+    if os.path.exists(tor_in_path):
+        with open(tor_in_path, "r") as f_in, open(tor_out_path, "w") as f_out:
+            tor_genes = [line.strip() for line in f_in if line.strip()]
+            if tor_genes:
+                f_out.write("TOR_pathway\t" + "\t".join(tor_genes) + "\n")
+                print(f"Created TOR pathway gene set with {len(tor_genes)} genes.")
+            else:
+                print("Error: tor_genes.txt is empty.")
+    else:
+        print(f"Error: {tor_in_path} not found. Please create it.")
+    return
+
+
+@app.cell
+def _(PROJECT_ROOT, RAW_DIR, os, pd):
+    def to_wsl_path(win_path):
+        abs_path = os.path.abspath(win_path)
+        return abs_path.replace("\\", "/").replace("C:", "/mnt/c")
+
+    eig_pheno_df = pd.read_csv(os.path.join(PROJECT_ROOT, "data", "phenotype", "lifespan_processed.tsv"), sep="\t", header=None)
+    valid_ids = sorted(set(eig_pheno_df[1].astype(str)))
+
+    ind_out = os.path.join(RAW_DIR, "dgrp2_197_manual.ind")
+    with open(ind_out, "w") as f_ind:
+        for l_id in valid_ids:
+            f_ind.write(f"{l_id}\tF\tDGRP\n")
+
+    bim_in = os.path.join(RAW_DIR, "dgrp2.bim")
+    bim_out = os.path.join(RAW_DIR, "dgrp2_clean.bim")
+    if not os.path.exists(bim_out):
+        eig_bim_df = pd.read_csv(bim_in, sep="\t", header=None)
+        eig_bim_df[4] = eig_bim_df[4].astype(str).str[0]
+        eig_bim_df[5] = eig_bim_df[5].astype(str).str[0]
+        eig_bim_df.to_csv(bim_out, sep="\t", index=False, header=False)
+
+    scripts_dir = os.path.join(PROJECT_ROOT, "scripts")
+    os.makedirs(scripts_dir, exist_ok=True)
+    evec_file = os.path.join(PROJECT_ROOT, "data", "covariates", "dgrp2.evec")
+
+    par_conv = os.path.join(scripts_dir, "par.convertf.txt")
+    with open(par_conv, "w") as f_conv:
+        f_conv.write(f"genotypename: {to_wsl_path(os.path.join(RAW_DIR, 'dgrp2.bed'))}\n")
+        f_conv.write(f"snpname: {to_wsl_path(bim_out)}\n")
+        f_conv.write(f"indivname: {to_wsl_path(ind_out)}\n")
+        f_conv.write("outputformat: EIGENSTRAT\n")
+        f_conv.write(f"genotypeoutname: {to_wsl_path(os.path.join(RAW_DIR, 'dgrp2.geno'))}\n")
+        f_conv.write(f"snpoutname: {to_wsl_path(os.path.join(RAW_DIR, 'dgrp2.snp'))}\n")
+        f_conv.write(f"indivoutname: {to_wsl_path(os.path.join(RAW_DIR, 'dgrp2.ind'))}\n")
+
+    par_pca = os.path.join(scripts_dir, "par.smartpca.txt")
+    with open(par_pca, "w") as f_pca:
+        f_pca.write(f"genotypename: {to_wsl_path(os.path.join(RAW_DIR, 'dgrp2.geno'))}\n")
+        f_pca.write(f"snpname: {to_wsl_path(os.path.join(RAW_DIR, 'dgrp2.snp'))}\n")
+        f_pca.write(f"indivname: {to_wsl_path(os.path.join(RAW_DIR, 'dgrp2.ind'))}\n")
+        f_pca.write(f"evecoutname: {to_wsl_path(evec_file)}\n")
+        f_pca.write(f"evaloutname: {to_wsl_path(os.path.join(PROJECT_ROOT, 'data', 'covariates', 'dgrp2.eval'))}\n")
+        f_pca.write("numoutevec: 4\nnumoutlieriter: 0\noutliermode: 0\n")
+
+    print("EIGENSTRAT input files and parameter files generated successfully.")
+    return (evec_file,)
+
+
