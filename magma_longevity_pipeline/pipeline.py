@@ -590,3 +590,105 @@ def _(PROJECT_ROOT, magma_exe, os, subprocess):
 
     print("\nAll Gene-Set Analyses are complete!")
     return
+
+
+@app.cell
+def _(PROJECT_ROOT, os, pd):
+    std_genes_file = os.path.join(PROJECT_ROOT,"output", "gene_analysis", "step2_std.genes.out.txt")
+    std_genes_df = pd.read_csv(std_genes_file, sep=r"\s+")
+
+    print(f"Total genes analyzed (Standard Window): {len(std_genes_df)}")
+
+    top_15_std = std_genes_df.sort_values("P", ascending=True).head(15)
+    print("\nTop 15 Genes (Standard Window):")
+    print(top_15_std[["GENE", "CHR", "NSNPS", "ZSTAT", "P"]].to_string(index=False))
+    return
+
+
+@app.cell
+def _(PROJECT_ROOT, os, pd):
+    kb_genes_file = os.path.join(PROJECT_ROOT,"output", "gene_analysis", "step2_5kb.genes.out.txt")
+    kb_genes_df = pd.read_csv(kb_genes_file, sep=r"\s+")
+
+    print(f"Total genes analyzed (±5kb Window): {len(kb_genes_df)}")
+
+    top_15_kb = kb_genes_df.sort_values("P", ascending=True).head(15)
+    print("\nTop 15 Genes (±5kb Window):")
+    print(top_15_kb[["GENE", "CHR", "NSNPS", "ZSTAT", "P"]].to_string(index=False))
+    return
+
+
+@app.cell
+def _(PROJECT_ROOT, os, pd):
+    go_std_path = os.path.join(PROJECT_ROOT,"output", "gene_set_analysis", "GO_std.gsa.out.txt")
+    go_std_df = pd.read_csv(go_std_path, sep=r"\s+", comment="#")
+
+    print(f"Total GO gene sets analyzed (Standard Window): {len(go_std_df)}")
+
+    go_std_top = go_std_df.sort_values("P", ascending=True).head(15)
+    print("\nTop 15 GO Gene Sets (Standard Window):")
+    print(go_std_top[["VARIABLE", "NGENES", "BETA", "P"]].to_string(index=False))
+    return
+
+
+@app.cell
+def _(PROJECT_ROOT, os, pd):
+    go_kb_path = os.path.join(PROJECT_ROOT,"output", "gene_set_analysis", "GO_5kb.gsa.out.txt")
+    go_kb_df = pd.read_csv(go_kb_path, sep=r"\s+", comment="#")
+
+    print(f"Total GO gene sets analyzed (±5kb Window): {len(go_kb_df)}")
+
+    go_kb_top = go_kb_df.sort_values("P", ascending=True).head(15)
+    print("\nTop 15 GO Gene Sets (±5kb Window):")
+    print(go_kb_top[["VARIABLE", "NGENES", "BETA", "P"]].to_string(index=False))
+    return
+
+
+@app.cell
+def _(PROJECT_ROOT, os, pd):
+    interpro_std_path = os.path.join(PROJECT_ROOT,"output", "gene_set_analysis", "InterPro_std.gsa.out.txt")
+    interpro_std_df = pd.read_csv(interpro_std_path, sep=r"\s+", comment="#")
+
+    print(f"Total InterPro gene sets analyzed (Standard Window): {len(interpro_std_df)}")
+
+    interpro_std_top = interpro_std_df.sort_values("P", ascending=True).head(15)
+    print("\nTop 15 InterPro Gene Sets (Standard Window):")
+    print(interpro_std_top[["VARIABLE", "NGENES", "BETA", "P"]].to_string(index=False))
+    return
+
+
+@app.cell
+def _(PROJECT_ROOT, os, pd):
+    interpro_kb_path = os.path.join(PROJECT_ROOT,"output", "gene_set_analysis", "InterPro_5kb.gsa.out.txt")
+    interpro_kb_df = pd.read_csv(interpro_kb_path, sep=r"\s+", comment="#")
+
+    print(f"Total InterPro gene sets analyzed (±5kb Window): {len(interpro_kb_df)}")
+
+    interpro_kb_top = interpro_kb_df.sort_values("P", ascending=True).head(15)
+    print("\nTop 15 InterPro Gene Sets (±5kb Window):")
+    print(interpro_kb_top[["VARIABLE", "NGENES", "BETA", "P"]].to_string(index=False))
+    return
+
+
+@app.cell
+def _(PROJECT_ROOT, os, pd):
+    tor_std_path = os.path.join(PROJECT_ROOT,"output", "gene_set_analysis", "TOR_std.gsa.out.txt")
+    tor_std_df = pd.read_csv(tor_std_path, sep=r"\s+", comment="#")
+
+    print(f"Total TOR gene sets analyzed (Standard Window): {len(tor_std_df)}")
+
+    print("\nTOR Pathway Gene Set Result (Standard Window):")
+    print(tor_std_df[["VARIABLE", "NGENES", "BETA", "P"]].to_string(index=False))
+    return
+
+
+@app.cell
+def _(PROJECT_ROOT, os, pd):
+    tor_kb_path = os.path.join(PROJECT_ROOT,"output", "gene_set_analysis", "TOR_5kb.gsa.out.txt")
+    tor_kb_df = pd.read_csv(tor_kb_path, sep=r"\s+", comment="#")
+
+    print(f"Total TOR gene sets analyzed (±5kb Window): {len(tor_kb_df)}")
+
+    print("\nTOR Pathway Gene Set Result (±5kb Window):")
+    print(tor_kb_df[["VARIABLE", "NGENES", "BETA", "P"]].to_string(index=False))
+    return
