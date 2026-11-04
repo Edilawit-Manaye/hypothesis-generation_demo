@@ -417,3 +417,75 @@ def _(PROJECT_ROOT, evec_file, os, pd):
         print(f"Successfully created {covar_out} with {len(final_covar)} lines.")
     return
 
+
+@app.cell
+def _(PROJECT_ROOT, RAW_DIR, os, subprocess):
+    possible_paths = [
+        os.path.join(PROJECT_ROOT, "magma", "magma.exe"),
+        os.path.join(PROJECT_ROOT, "magma", "magma"),
+        os.path.join(PROJECT_ROOT, "magma.exe"),
+        os.path.join(PROJECT_ROOT, "magma")
+    ]
+
+    magma_exe = None
+    for p in possible_paths:
+        if os.path.exists(p):
+            magma_exe = os.path.abspath(p)
+            break
+
+    if magma_exe is None:
+        print("Error: MAGMA executable not found. Please ensure the 'magma' folder is inside 'magma_longevity_pipeline'.")
+    else:
+        print(f"Found MAGMA executable at: {magma_exe}")
+
+        snp_loc_path = os.path.join(RAW_DIR, "dgrp2.bim")
+        gene_loc_std = os.path.join(PROJECT_ROOT, "data", "gene_annotation", "BDGP5.gene.loc")
+        gene_loc_5kb = os.path.join(PROJECT_ROOT, "data", "gene_annotation", "BDGP5_5kb.gene.loc")
+
+        out_annot_dir = os.path.join(PROJECT_ROOT, "output", "gene_analysis")
+        os.makedirs(out_annot_dir, exist_ok=True)
+
+        if not os.path.exists(gene_loc_5kb):
+            print("Generating ±5kb gene location file...")
+            with open(gene_loc_std, "r") as f_in_annot, open(gene_loc_5kb, "w") as f_out_annot:
+                for line in f_in_annot:
+                    parts = line.strip().split("\t")
+                    if len(parts) == 4:
+                        gene_id, chrom, start, end = parts
+                        start_5kb = max(1, int(start) - 5000)
+                        end_5kb = int(end) + 5000
+                        f_out_annot.write(f"{gene_id}\t{chrom}\t{start_5kb}\t{end_5kb}\n")
+        else:
+            print("±5kb gene location file already exists. Skipping generation.")
+
+        annot_out_std = os.path.join(out_annot_dir, "step1_std")
+        annot_out_5kb = os.path.join(out_annot_dir, "step1_5kb")
+
+        print("Running MAGMA Annotation (Standard)...")
+        cmd_std = [
+            magma_exe, "--annotate", 
+            "--snp-loc", snp_loc_path, 
+            "--gene-loc", gene_loc_std, 
+            "--out", annot_out_std
+        ]
+        result_std = subprocess.run(cmd_std, capture_output=True, text=True)
+
+        if result_std.returncode == 0:
+            print("Standard annotation complete.")
+        else:
+            print("Error in standard annotation:\n", result_std.stderr)
+
+        print("Running MAGMA Annotation (±5kb)...")
+        cmd_5kb = [
+            magma_exe, "--annotate", 
+            "--snp-loc", snp_loc_path, 
+            "--gene-loc", gene_loc_5kb, 
+            "--out", annot_out_5kb
+        ]
+        result_5kb = subprocess.run(cmd_5kb, capture_output=True, text=True)
+
+        if result_5kb.returncode == 0:
+            print("±5kb annotation complete.")
+        else:
+            print("Error in ±5kb annotation:\n", result_5kb.stderr)
+    return (magma_exe,)
