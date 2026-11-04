@@ -727,6 +727,78 @@ def _(hyp_M, hyp_N, hyp_k, hyp_n, hyp_overlap_genes, tor_p_value):
     else:
         print("Overlapping genes:      None")
 
-    
+    print("-" * 50)
     print(f"Hypergeometric P-value: {tor_p_value:.3e}")
     return
+
+
+@app.cell
+def _(PROJECT_ROOT, os, pd):
+    from statsmodels.stats.multitest import multipletests
+
+    fdr_std_path = os.path.join(PROJECT_ROOT, "output", "gene_analysis", "step2_std.genes.out.txt")
+    fdr_5kb_path = os.path.join(PROJECT_ROOT, "output", "gene_analysis", "step2_5kb.genes.out.txt")
+
+    fdr_std_df = pd.read_csv(fdr_std_path, sep=r"\s+")
+    fdr_5kb_df = pd.read_csv(fdr_5kb_path, sep=r"\s+")
+
+    fdr_std_df["FDR"] = multipletests(fdr_std_df["P"], method="fdr_bh")[1]
+    fdr_5kb_df["FDR"] = multipletests(fdr_5kb_df["P"], method="fdr_bh")[1]
+
+    bonf_std_thresh = 0.05 / len(fdr_std_df)
+    bonf_5kb_thresh = 0.05 / len(fdr_5kb_df)
+
+    bonf_std_count = len(fdr_std_df[fdr_std_df["P"] < bonf_std_thresh])
+    bonf_5kb_count = len(fdr_5kb_df[fdr_5kb_df["P"] < bonf_5kb_thresh])
+
+    fdr_std_count = len(fdr_std_df[fdr_std_df["FDR"] < 0.05])
+    fdr_5kb_count = len(fdr_5kb_df[fdr_5kb_df["FDR"] < 0.05])
+
+    print("Gene-Level Statistical Correction Summary")
+    print(f"Standard Window Bonferroni Threshold: {bonf_std_thresh:.3e}")
+    print(f"Standard Window Genes passing Bonferroni: {bonf_std_count}")
+    print(f"Standard Window Genes passing FDR < 0.05: {fdr_std_count}")
+    print(f"±5kb Window Bonferroni Threshold: {bonf_5kb_thresh:.3e}")
+    print(f"±5kb Window Genes passing Bonferroni: {bonf_5kb_count}")
+    print(f"±5kb Window Genes passing FDR < 0.05: {fdr_5kb_count}")
+    return fdr_5kb_df, fdr_std_df, multipletests
+
+
+@app.cell
+def _(fdr_5kb_df, fdr_std_df):
+    top_fdr_std = fdr_std_df.sort_values("FDR", ascending=True).head(15)
+    print("Top 15 Candidate Genes (Standard Window) - Sorted by FDR:")
+    print(top_fdr_std[["GENE", "CHR", "NSNPS", "ZSTAT", "P", "FDR"]].to_string(index=False))
+
+    top_fdr_5kb = fdr_5kb_df.sort_values("FDR", ascending=True).head(15)
+    print("Top 15 Candidate Genes (±5kb Window) - Sorted by FDR:")
+    print(top_fdr_5kb[["GENE", "CHR", "NSNPS", "ZSTAT", "P", "FDR"]].to_string(index=False))
+    return
+
+
+@app.cell
+def _(PROJECT_ROOT, multipletests, os, pd):
+    gs_files = {
+        "GO (Standard)": os.path.join(PROJECT_ROOT, "output", "gene_set_analysis", "GO_std.gsa.out.txt"),
+        "GO (±5kb)": os.path.join(PROJECT_ROOT, "output", "gene_set_analysis", "GO_5kb.gsa.out.txt"),
+        "InterPro (Standard)": os.path.join(PROJECT_ROOT, "output", "gene_set_analysis", "InterPro_std.gsa.out.txt"),
+        "InterPro (±5kb)": os.path.join(PROJECT_ROOT, "output", "gene_set_analysis", "InterPro_5kb.gsa.out.txt")
+    }
+
+    for name, path in gs_files.items():
+        df = pd.read_csv(path, sep=r"\s+", comment="#")
+    
+        df["FDR"] = multipletests(df["P"], method="fdr_bh")[1]
+    
+        passed_count = len(df[df["FDR"] < 0.05])
+        print(f"--- {name} Gene-Set Analysis ---")
+        print(f"Total pathways passing FDR < 0.05: {passed_count}")
+    
+        top_15 = df.sort_values("FDR", ascending=True).head(15)
+    
+        print(top_15[["VARIABLE", "NGENES", "BETA", "P", "FDR"]].to_string(index=False))
+    return
+
+
+if __name__ == "__main__":
+    app.run()
