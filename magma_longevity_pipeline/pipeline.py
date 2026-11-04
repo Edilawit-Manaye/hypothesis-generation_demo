@@ -692,3 +692,41 @@ def _(PROJECT_ROOT, os, pd):
     print("\nTOR Pathway Gene Set Result (±5kb Window):")
     print(tor_kb_df[["VARIABLE", "NGENES", "BETA", "P"]].to_string(index=False))
     return
+
+
+@app.cell
+def _(PROJECT_ROOT, hypergeom, os, pd):
+    hyper_df = pd.read_csv(os.path.join(PROJECT_ROOT, "output", "gene_analysis", "step2_5kb.genes.out.txt"), sep=r"\s+")
+    top_100_set = set(hyper_df.sort_values("P", ascending=True).head(100)["GENE"])
+
+    tor_file_path = os.path.join(PROJECT_ROOT, "config", "tor_genes.txt")
+    with open(tor_file_path, "r") as f_tor_read:
+        tor_genes_set = set([line.strip() for line in f_tor_read if line.strip()])
+
+    hyp_M = len(hyper_df)
+    hyp_n = len(tor_genes_set)
+    hyp_N = 100
+    hyp_overlap_genes = top_100_set.intersection(tor_genes_set)
+    hyp_k = len(hyp_overlap_genes)
+
+    tor_p_value = hypergeom.sf(hyp_k - 1, hyp_M, hyp_n, hyp_N)
+    return hyp_M, hyp_N, hyp_k, hyp_n, hyp_overlap_genes, tor_p_value
+
+
+@app.cell
+def _(hyp_M, hyp_N, hyp_k, hyp_n, hyp_overlap_genes, tor_p_value):
+    print("TOR Pathway Hypergeometric Test (Paper Replication)")
+    print("-" * 50)
+    print(f"Total genes tested (M): {hyp_M}")
+    print(f"Total TOR genes (n):    {hyp_n}")
+    print(f"Top genes analyzed (N): {hyp_N}")
+    print(f"Actual Overlap (k):     {hyp_k}")
+
+    if hyp_k > 0:
+        print(f"Overlapping genes:      {', '.join(hyp_overlap_genes)}")
+    else:
+        print("Overlapping genes:      None")
+
+    
+    print(f"Hypergeometric P-value: {tor_p_value:.3e}")
+    return
