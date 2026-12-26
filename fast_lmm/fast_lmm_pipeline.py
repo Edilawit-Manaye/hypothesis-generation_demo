@@ -34,8 +34,6 @@ def _(MAGMA_ROOT, os):
     for p in [bim_path, fam_path, bed_path, pheno_path, covar_path]:
         if not os.path.exists(p):
             raise FileNotFoundError(f"Missing required file: {p}")
-
-
     return bed_path, bim_path, covar_path, fam_path, pheno_path
 
 
@@ -50,7 +48,7 @@ def _(np, pd):
                           names=["fid", "iid", "father", "mother", "sex", "pheno"])
 
     def read_plink_bed(bed_path, num_ind, num_snps):
-    
+
         with open(bed_path, "rb") as f:
             head = f.read(3)
             if head[:2] == b"\x1b\x01":
@@ -93,7 +91,7 @@ def _(
     pheno = pd.read_csv(pheno_path, sep=r"\s+", header=None, names=["FID", "IID", "Phenotype"])
     covar = pd.read_csv(covar_path, sep=r"\s+", header=None,
                         names=["FID", "IID", "Wolbachia", "PC1", "PC2", "PC3", "PC4"])
-    return covar, fam, genotype, pheno
+    return bim, covar, fam, genotype, pheno
 
 
 @app.cell
@@ -120,14 +118,13 @@ def _(covar, fam, genotype, np, pheno):
     print(f"Genotype kept: {genotype_kept.shape}")
     print(f"Phenotype numpy: {pheno_np.shape}")
     print(f"Covariate numpy: {covar_np.shape}")
-    return genotype_kept, sample_ids, pheno_np, covar_np
+    return covar_np, genotype_kept, pheno_np
 
 
 @app.cell
 def _(np):
     def univariate_chi2(G, y, C, snp_idx):
-        # G: (n, m) uint8 genotypes; y: (n,); C: (n, p) fixed covariates incl intercept.
-        # Returns chi2 (t^2) for each SNP in snp_idx, chunked internally.
+
         Gc = G[:, snp_idx].astype(np.float64)
         C_pinv = np.linalg.pinv(C)
         y_res = y - C @ (C_pinv @ y)
@@ -141,17 +138,15 @@ def _(np):
         chi2[denom == 0] = 0.0
         return np.nan_to_num(chi2, nan=0.0, posinf=0.0)
 
-    return univariate_chi2
+    return (univariate_chi2,)
 
 
 @app.cell
-def _(genotype_kept, pheno_np, covar_np, np, univariate_chi2):
-    # Step 3: confounder SNP selection.
-    # Univariate scan per SNP (phenotype ~ SNP + Wolbachia + PCs), sort by P-value,
-    # then progressively add top-N SNPs as covariates and pick N where lambda_GC ~ 1.
+def _(covar_np, genotype_kept, np, pheno_np, univariate_chi2):
+
     n, m = genotype_kept.shape
     y = pheno_np
-    C_base = np.column_stack([np.ones(n), covar_np])  # intercept + Wolbachia + PC1-4
+    C_base = np.column_stack([np.ones(n), covar_np]) 
 
     chunk = 20000
     chi2_all = np.empty(m, dtype=np.float64)
@@ -161,9 +156,9 @@ def _(genotype_kept, pheno_np, covar_np, np, univariate_chi2):
 
     order = np.argsort(chi2_all)
 
-    # subsample for fast lambda_GC estimation during the progressive search
+   
     sub = np.linspace(0, m - 1, min(300000, m)).astype(int)
-    # fixed-effect covariates are limited by sample size: N + p < n
+
     p_base = C_base.shape[1]
     max_valid = n - p_base - 1
     grid = [N for N in [50, 100, 150, 200, 300, 500, 700, 1000, 1500] if N < max_valid]
@@ -172,13 +167,71 @@ def _(genotype_kept, pheno_np, covar_np, np, univariate_chi2):
         conf_idx = order[:N]
         C_conf = np.column_stack([C_base, genotype_kept[:, conf_idx].astype(np.float64)])
         chi2_sub = univariate_chi2(genotype_kept, y, C_conf, sub)
-        lam = np.median(chi2_sub) / 0.4549  # median of chi2_1 ~ 0.4549
+        lam = np.median(chi2_sub) / 0.4549  
         print(f"N={N:5d}  lambda_GC={lam:.3f}")
         if best_lam is None or abs(lam - 1.0) < abs(best_lam - 1.0):
             best_lam, best_N = lam, N
 
     print(f"Selected N={best_N} confounder SNPs (lambda_GC={best_lam:.3f})")
-    return order, best_N, best_lam
+    return best_N, order
+
+
+@app.cell
+def _(MAGMA_ROOT, best_N, bim, np, order, os, pd):
+
+
+    gene_loc_path = os.path.join(MAGMA_ROOT, "data", "gene_annotation", "BDGP5.gene.loc")
+    gene_loc = pd.read_csv(gene_loc_path, sep=r"\s+", header=None,
+                           names=["gene_id", "chrom", "start", "end"])
+
+    snp_chrom = bim.iloc[:, 0].to_numpy()
+    snp_pos = bim.iloc[:, 3].to_numpy()
+
+
+    gene_to_snps = {}
+    for chrom_code, gdf in gene_loc.groupby("chrom"):
+        snp_mask = snp_chrom == chrom_code
+        snp_idx_on_chrom = np.where(snp_mask)[0]
+        if len(snp_idx_on_chrom) == 0:
+            continue
+        sorted_order = np.argsort(snp_pos[snp_mask])
+        pos_sorted = snp_pos[snp_mask][sorted_order]
+        orig_sorted = snp_idx_on_chrom[sorted_order]
+        for _, row in gdf.iterrows():
+            lo = np.searchsorted(pos_sorted, row["start"], side="left")
+            hi = np.searchsorted(pos_sorted, row["end"], side="right")
+            hits = orig_sorted[lo:hi]
+            if len(hits) > 0:
+                gene_to_snps[row["gene_id"]] = hits
+
+
+    gs_dir = os.path.join(MAGMA_ROOT, "data", "gene_sets")
+    gs_files = {
+        "GO": os.path.join(gs_dir, "GO_drosophila.gs"),
+        "InterPro": os.path.join(gs_dir, "InterPro_drosophila.gs"),
+        "TOR_pathway": os.path.join(gs_dir, "TOR_pathway.gs"),
+    }
+    set_to_genes = {}
+    for _, path in gs_files.items():
+        with open(path) as f:
+            for line in f:
+                parts = line.strip().split("\t")
+                if len(parts) < 2:
+                    continue
+                set_to_genes[parts[0]] = parts[1:]
+
+
+    set_to_snps = {}
+    for set_id, genes in set_to_genes.items():
+        idx_list = [gene_to_snps[g] for g in genes if g in gene_to_snps]
+        if idx_list:
+            set_to_snps[set_id] = np.unique(np.concatenate(idx_list))
+
+    confounder_snps = order[:best_N]
+
+    
+    for sid in list(set_to_snps)[:3]:
+        print(f"  {sid}: {len(set_to_snps[sid])} SNPs")
 
 
 if __name__ == "__main__":
