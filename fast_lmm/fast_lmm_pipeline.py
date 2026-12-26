@@ -116,8 +116,69 @@ def _(covar, fam, genotype, np, pheno):
     pheno_np = pheno_np[keep]
     covar_np = covar_np[keep]
 
+    print(f"Aligned samples: {len(sample_ids) + dropped} (dropped for missing data: {dropped})")
+    print(f"Genotype kept: {genotype_kept.shape}")
+    print(f"Phenotype numpy: {pheno_np.shape}")
+    print(f"Covariate numpy: {covar_np.shape}")
+    return genotype_kept, sample_ids, pheno_np, covar_np
 
-    return
+
+@app.cell
+def _(np):
+    def univariate_chi2(G, y, C, snp_idx):
+        # G: (n, m) uint8 genotypes; y: (n,); C: (n, p) fixed covariates incl intercept.
+        # Returns chi2 (t^2) for each SNP in snp_idx, chunked internally.
+        Gc = G[:, snp_idx].astype(np.float64)
+        C_pinv = np.linalg.pinv(C)
+        y_res = y - C @ (C_pinv @ y)
+        G_res = Gc - C @ (C_pinv @ Gc)
+        yty = float(y_res @ y_res)
+        denom = np.einsum("ij,ij->j", G_res, G_res)
+        ss = (G_res * y_res[:, None]).sum(axis=0) ** 2 / denom
+        df_resid = len(y) - C.shape[1] - 1
+        sigma2 = (yty - ss) / df_resid
+        chi2 = ss / np.where(sigma2 > 0, sigma2, np.nan)
+        chi2[denom == 0] = 0.0
+        return np.nan_to_num(chi2, nan=0.0, posinf=0.0)
+
+    return univariate_chi2
+
+
+@app.cell
+def _(genotype_kept, pheno_np, covar_np, np, univariate_chi2):
+    # Step 3: confounder SNP selection.
+    # Univariate scan per SNP (phenotype ~ SNP + Wolbachia + PCs), sort by P-value,
+    # then progressively add top-N SNPs as covariates and pick N where lambda_GC ~ 1.
+    n, m = genotype_kept.shape
+    y = pheno_np
+    C_base = np.column_stack([np.ones(n), covar_np])  # intercept + Wolbachia + PC1-4
+
+    chunk = 20000
+    chi2_all = np.empty(m, dtype=np.float64)
+    for start in range(0, m, chunk):
+        end = min(start + chunk, m)
+        chi2_all[start:end] = univariate_chi2(genotype_kept, y, C_base, np.arange(start, end))
+
+    order = np.argsort(chi2_all)
+
+    # subsample for fast lambda_GC estimation during the progressive search
+    sub = np.linspace(0, m - 1, min(300000, m)).astype(int)
+    # fixed-effect covariates are limited by sample size: N + p < n
+    p_base = C_base.shape[1]
+    max_valid = n - p_base - 1
+    grid = [N for N in [50, 100, 150, 200, 300, 500, 700, 1000, 1500] if N < max_valid]
+    best_N, best_lam = None, None
+    for N in grid:
+        conf_idx = order[:N]
+        C_conf = np.column_stack([C_base, genotype_kept[:, conf_idx].astype(np.float64)])
+        chi2_sub = univariate_chi2(genotype_kept, y, C_conf, sub)
+        lam = np.median(chi2_sub) / 0.4549  # median of chi2_1 ~ 0.4549
+        print(f"N={N:5d}  lambda_GC={lam:.3f}")
+        if best_lam is None or abs(lam - 1.0) < abs(best_lam - 1.0):
+            best_lam, best_N = lam, N
+
+    print(f"Selected N={best_N} confounder SNPs (lambda_GC={best_lam:.3f})")
+    return order, best_N, best_lam
 
 
 if __name__ == "__main__":
