@@ -35,7 +35,7 @@ def _(MAGMA_ROOT, os):
         if not os.path.exists(p):
             raise FileNotFoundError(f"Missing required file: {p}")
 
-    
+
     return bed_path, bim_path, covar_path, fam_path, pheno_path
 
 
@@ -50,7 +50,7 @@ def _(np, pd):
                           names=["fid", "iid", "father", "mother", "sex", "pheno"])
 
     def read_plink_bed(bed_path, num_ind, num_snps):
-        
+    
         with open(bed_path, "rb") as f:
             head = f.read(3)
             if head[:2] == b"\x1b\x01":
@@ -93,13 +93,11 @@ def _(
     pheno = pd.read_csv(pheno_path, sep=r"\s+", header=None, names=["FID", "IID", "Phenotype"])
     covar = pd.read_csv(covar_path, sep=r"\s+", header=None,
                         names=["FID", "IID", "Wolbachia", "PC1", "PC2", "PC3", "PC4"])
-
-    return covar, fam, pheno
+    return covar, fam, genotype, pheno
 
 
 @app.cell
-def _(covar, fam, np, pheno):
-
+def _(covar, fam, genotype, np, pheno):
     sample_ids = fam["iid"].astype(str).values
 
     pheno_map = pheno.set_index("IID")["Phenotype"]
@@ -114,10 +112,13 @@ def _(covar, fam, np, pheno):
     keep = ~(np.isnan(pheno_np) | np.isnan(covar_np).any(axis=1))
     dropped = int((~keep).sum())
     sample_ids = sample_ids[keep]
+    genotype_kept = genotype[keep, :]
     pheno_np = pheno_np[keep]
     covar_np = covar_np[keep]
 
-    
+
+    return
+
 
 if __name__ == "__main__":
     app.run()
